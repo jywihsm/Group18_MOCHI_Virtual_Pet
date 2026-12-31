@@ -76,7 +76,7 @@
 #define VIB_PWM_BITS                10
 #define VIB_LEDC_TIMER              0
 #define VIB_LEDC_CHANNEL            0
-#define VIB_MIN_DUTY_PCT            35
+#define VIB_MIN_DUTY_PCT            60  /* 震動強度下限 %；1~100% 會對應到 下限~100%，越大整體越強 */
 
 #define AUDIO_SAMPLE_RATE           16000
 #define AUDIO_CHUNK_FRAMES          160

@@ -21,13 +21,11 @@ static void apply(uint8_t pct)
 {
     uint32_t duty = 0;
     if (pct > 0) {
-        if (pct < s_min_pct) {
-            pct = s_min_pct;
-        }
         if (pct > 100) {
             pct = 100;
         }
-        duty = s_max_duty * pct / 100;
+        uint32_t out_pct = s_min_pct + (100u - s_min_pct) * pct / 100;
+        duty = s_max_duty * out_pct / 100;
     }
     ledc_set_duty(LEDC_LOW_SPEED_MODE, s_channel, duty);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, s_channel);
@@ -84,7 +82,7 @@ esp_err_t vibration_init(int gpio, int ledc_timer, int ledc_channel, uint32_t fr
     }
     s_channel = (ledc_channel_t)ledc_channel;
     s_max_duty = (1u << duty_bits) - 1;
-    s_min_pct = min_duty_pct;
+    s_min_pct = min_duty_pct > 100 ? 100 : min_duty_pct;
     esp_timer_create_args_t targs = {
         .callback = next_step,
         .name = "vib",

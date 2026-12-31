@@ -15,12 +15,12 @@ typedef struct {
     uint8_t vib_count;
 } feedback_def_t;
 
-static const vib_step_t VIB_TAP[] = { { 60, 40 } };
+static const vib_step_t VIB_TAP[] = { { 60, 70 } };
 static const vib_step_t VIB_DOUBLE[] = { { 80, 120 }, { 0, 100 }, { 80, 120 } };
 static const vib_step_t VIB_HUNGRY[] = { { 70, 150 }, { 0, 120 }, { 70, 150 }, { 0, 120 }, { 100, 300 } };
 static const vib_step_t VIB_POOP[] = { { 50, 500 } };
-static const vib_step_t VIB_SICK[] = { { 100, 70 }, { 0, 70 }, { 100, 70 }, { 0, 70 }, { 100, 70 }, { 0, 300 }, { 100, 70 }, { 0, 70 }, { 100, 70 } };
-static const vib_step_t VIB_ANGRY[] = { { 100, 250 } };
+static const vib_step_t VIB_SICK[] = { { 100, 110 }, { 0, 80 }, { 100, 110 }, { 0, 80 }, { 100, 110 }, { 0, 300 }, { 100, 110 }, { 0, 80 }, { 100, 110 } };
+static const vib_step_t VIB_ANGRY[] = { { 100, 400 } };
 static const vib_step_t VIB_DIZZY[] = { { 40, 100 }, { 60, 100 }, { 80, 100 }, { 100, 200 } };
 static const vib_step_t VIB_EVOLVE[] = { { 40, 200 }, { 60, 200 }, { 80, 200 }, { 100, 400 } };
 static const vib_step_t VIB_DEATH[] = { { 100, 800 }, { 0, 300 }, { 60, 800 } };
