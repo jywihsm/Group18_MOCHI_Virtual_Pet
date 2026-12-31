@@ -6,6 +6,14 @@
 #include "drivers/oled_gfx.h"
 #include "pet/sprites.h"
 
+#define SAFE_L    UI_MARGIN_X
+#define SAFE_R    (GFX_W - UI_MARGIN_X)
+#define SAFE_W    (GFX_W - 2 * UI_MARGIN_X)
+#define SAFE_T    UI_MARGIN_Y
+#define SAFE_B    (GFX_H - UI_MARGIN_Y)
+#define TITLE_LINE_Y (SAFE_T + 8)
+#define BOTTOM_Y  (SAFE_B - 8)
+
 #define FLOOR_Y   52
 #define PET_Y     20
 #define BUBBLE_DX 28
@@ -99,7 +107,7 @@ static void draw_creature(int x, int y, const pose_t *p, uint32_t now)
 
 static void draw_floor(void)
 {
-    for (int x = 0; x < GFX_W; x += 3) {
+    for (int x = SAFE_L; x < SAFE_R; x += 3) {
         gfx_pixel(x, FLOOR_Y, GFX_SET);
     }
 }
@@ -108,51 +116,53 @@ static void draw_bottom_text(const char *s, bool inverse)
 {
     if (inverse) {
         int w = gfx_text_width(s, 1) + 6;
-        int x = (GFX_W - w) / 2;
-        gfx_fill_rect(x, 55, w, 9, GFX_SET);
-        gfx_text(x + 3, 56, s, 1, GFX_CLEAR);
+        if (w > SAFE_W) {
+            w = SAFE_W;
+        }
+        gfx_fill_rect((GFX_W - w) / 2, BOTTOM_Y - 1, w, 9, GFX_SET);
+        gfx_text_center(BOTTOM_Y, s, 1, GFX_CLEAR);
     } else {
-        gfx_text_center(56, s, 1, GFX_SET);
+        gfx_text_center(BOTTOM_Y, s, 1, GFX_SET);
     }
 }
 
 static void draw_status_bar(const ui_model_t *m)
 {
     const pet_t *p = &m->pet;
-    int x = 0;
+    int x = SAFE_L;
     bool blink = (m->now_ms / 500) % 2;
     uint8_t urgent = PET_CALL_HUNGRY | PET_CALL_POOP | PET_CALL_SICK | PET_CALL_DIRTY | PET_CALL_SAD | PET_CALL_SLEEPY;
     if (pet_is_hatched(p) && (p->calls & urgent)) {
         if (blink) {
-            spr(&SPR_ICON_ALERT, x, 0);
+            spr(&SPR_ICON_ALERT, x, SAFE_T);
         }
         x += 7;
     }
     if (p->sick) {
-        spr(&SPR_ICON_SICK, x, 0);
+        spr(&SPR_ICON_SICK, x, SAFE_T);
         x += 9;
     }
     if (p->asleep) {
-        spr(&SPR_ICON_SLEEP, x, 0);
+        spr(&SPR_ICON_SLEEP, x, SAFE_T);
         x += 9;
     }
     if (p->env.climate == CLIMATE_COLD) {
-        spr(&SPR_ICON_COLD, x, 0);
+        spr(&SPR_ICON_COLD, x, SAFE_T);
         x += 9;
     } else if (p->env.climate == CLIMATE_HOT) {
-        spr(&SPR_ICON_HOT, x, 0);
+        spr(&SPR_ICON_HOT, x, SAFE_T);
         x += 9;
     }
     if (m->volume == 0) {
-        spr(&SPR_ICON_MUTE, x, 0);
+        spr(&SPR_ICON_MUTE, x, SAFE_T);
         x += 9;
     }
     char buf[12];
     if (m->time_scale > 1) {
         snprintf(buf, sizeof(buf), "x%u", (unsigned)m->time_scale);
         int w = gfx_text_width(buf, 1);
-        gfx_text_right(127, 0, buf, 1, GFX_SET);
-        spr(&SPR_ICON_FAST, 127 - w - 10, 0);
+        gfx_text_right(SAFE_R, SAFE_T, buf, 1, GFX_SET);
+        spr(&SPR_ICON_FAST, SAFE_R - w - 10, SAFE_T);
     } else if (p->stage != PET_STAGE_DEAD) {
         uint32_t d = p->age_s / 86400;
         uint32_t h = (p->age_s / 3600) % 24;
@@ -161,16 +171,16 @@ static void draw_status_bar(const ui_model_t *m)
         } else {
             snprintf(buf, sizeof(buf), "%lud%02luh", (unsigned long)d, (unsigned long)h);
         }
-        gfx_text_right(127, 0, buf, 1, GFX_SET);
+        gfx_text_right(SAFE_R, SAFE_T, buf, 1, GFX_SET);
     }
     if (m->combo_pct > 0) {
-        gfx_fill_rect(0, 9, m->combo_pct * GFX_W / 100, 2, GFX_SET);
+        gfx_fill_rect(SAFE_L, SAFE_T + 9, m->combo_pct * SAFE_W / 100, 2, GFX_SET);
     }
 }
 
 static void draw_night(const ui_model_t *m)
 {
-    spr(&SPR_MENU_LIGHT, 2, 12);
+    spr(&SPR_MENU_LIGHT, SAFE_L, 12);
     static const uint8_t stars[][2] = { { 28, 14 }, { 44, 24 }, { 70, 12 }, { 90, 22 }, { 112, 14 } };
     for (unsigned i = 0; i < sizeof(stars) / sizeof(stars[0]); i++) {
         if (((m->now_ms / 700) + i) % 3) {
@@ -183,7 +193,7 @@ static void draw_poops(const ui_model_t *m)
 {
     const sprite_t *s = ((m->now_ms / 500) % 2) ? &SPR_POOP1 : &SPR_POOP0;
     for (int i = 0; i < m->pet.poop && i < PET_POOP_MAX; i++) {
-        int px = 99 + (i % 2) * 14;
+        int px = SAFE_R - 28 + (i % 2) * 14;
         int py = FLOOR_Y - 11 - (i / 2) * 12;
         spr(s, px, py);
     }
@@ -304,8 +314,8 @@ static void draw_home(const ui_model_t *m)
         if (pct > 100) {
             pct = 100;
         }
-        gfx_rect(30, 56, 68, 7, GFX_SET);
-        gfx_fill_rect(32, 58, pct * 64 / 100, 3, GFX_SET);
+        gfx_rect(30, BOTTOM_Y, 68, 7, GFX_SET);
+        gfx_fill_rect(32, BOTTOM_Y + 2, pct * 64 / 100, 3, GFX_SET);
         return;
     }
 
@@ -340,7 +350,7 @@ static void draw_home(const ui_model_t *m)
             break;
         case ANIM_CLEAN: {
             ps.eyes = &SPR_EYES_HAPPY;
-            int bx = 112 - (int)(t * 40 / m->anim_dur_ms);
+            int bx = SAFE_R - 16 - (int)(t * 40 / m->anim_dur_ms);
             spr(&SPR_MENU_CLEAN, bx, FLOOR_Y - 15);
             draw_sparkles(t, 108, 40, 9);
             break;
@@ -452,8 +462,8 @@ static void draw_home(const ui_model_t *m)
         case ANIM_DREAM:
             ps.eyes = &SPR_EYES_SLEEP;
             ps.mouth = &SPR_MOUTH_SMILE;
-            spr(&SPR_DREAM, x + 24, 8);
-            spr(&SPR_CAKE0, x + 27, 9);
+            spr(&SPR_DREAM, x + 24, SAFE_T + 8);
+            spr(&SPR_CAKE0, x + 27, SAFE_T + 9);
             break;
         case ANIM_WOBBLE:
             break;
@@ -516,11 +526,11 @@ static void draw_home(const ui_model_t *m)
 
 static void draw_title(const char *title, const char *right)
 {
-    gfx_text(0, 0, title, 1, GFX_SET);
+    gfx_text(SAFE_L, SAFE_T, title, 1, GFX_SET);
     if (right) {
-        gfx_text_right(127, 0, right, 1, GFX_SET);
+        gfx_text_right(SAFE_R, SAFE_T, right, 1, GFX_SET);
     }
-    gfx_hline(0, 9, GFX_W, GFX_SET);
+    gfx_hline(SAFE_L, TITLE_LINE_Y, SAFE_W, GFX_SET);
 }
 
 static void draw_menu(const ui_model_t *m)
@@ -551,16 +561,16 @@ static void draw_choice_list(const char *title, const char *const *items, const 
     for (int i = 0; i < n; i++) {
         int y = 14 + i * 18;
         if (i == sel) {
-            gfx_fill_rect(0, y - 2, GFX_W, 17, GFX_SET);
+            gfx_fill_rect(SAFE_L, y - 2, SAFE_W, 17, GFX_SET);
         }
         gfx_mode_t mode = (i == sel) ? GFX_CLEAR : GFX_SET;
         if (icons && icons[i]) {
-            gfx_bitmap(4, y + (12 - icons[i]->h) / 2, icons[i]->data, icons[i]->w, icons[i]->h, mode, 0);
+            gfx_bitmap(SAFE_L + 3, y + (12 - icons[i]->h) / 2, icons[i]->data, icons[i]->w, icons[i]->h, mode, 0);
         }
         gfx_text(26, y + 2, items[i], 1, mode);
     }
     if (hint) {
-        gfx_text_center(56, hint, 1, GFX_SET);
+        gfx_text_center(BOTTOM_Y, hint, 1, GFX_SET);
     }
 }
 
@@ -597,7 +607,7 @@ static void draw_game_guess(const ui_model_t *m)
     snprintf(buf, sizeof(buf), "%u/%u", (unsigned)(g->round + (g->phase == GAME_PHASE_END ? 0 : 1)), (unsigned)GAME_GUESS_ROUNDS);
     draw_title("LEFT/RIGHT", buf);
     snprintf(buf, sizeof(buf), "WIN %u", (unsigned)g->wins);
-    gfx_text(0, 12, buf, 1, GFX_SET);
+    gfx_text(SAFE_L, 12, buf, 1, GFX_SET);
     const sprite_t *eyes = &SPR_EYES_OPEN;
     const sprite_t *mouth = &SPR_MOUTH_SMILE;
     const char *msg = "Press < or >";
@@ -619,45 +629,49 @@ static void draw_game_guess(const ui_model_t *m)
         spr(&SPR_ARROW_RIGHT, 106, 28);
     }
     mini_pet(m, 48, 16, eyes, mouth);
-    gfx_text_center(56, msg, 1, GFX_SET);
+    gfx_text_center(BOTTOM_Y, msg, 1, GFX_SET);
 }
 
 static void draw_game_react(const ui_model_t *m)
 {
     const game_state_t *g = &m->game;
-    char buf[22];
+    char buf[32];
     snprintf(buf, sizeof(buf), "%u/%u", (unsigned)(g->round + (g->phase == GAME_PHASE_END ? 0 : 1)), (unsigned)GAME_REACT_ROUNDS);
     draw_title("REACTION", buf);
-    if (g->best_ms) {
+    if (g->best_ms && g->phase != GAME_PHASE_END) {
         snprintf(buf, sizeof(buf), "BEST %lu", (unsigned long)g->best_ms);
-        gfx_text(0, 12, buf, 1, GFX_SET);
+        gfx_text(SAFE_L, 12, buf, 1, GFX_SET);
     }
     switch (g->phase) {
     case GAME_PHASE_WAIT:
         mini_pet(m, 48, 16, &SPR_EYES_OPEN, &SPR_MOUTH_FLAT);
-        gfx_text_center(56, "Wait for \"!\"...", 1, GFX_SET);
+        gfx_text_center(BOTTOM_Y, "Wait for \"!\"...", 1, GFX_SET);
         break;
     case GAME_PHASE_GO:
-        gfx_fill_rect(0, 11, GFX_W, 42, GFX_SET);
+        gfx_fill_rect(SAFE_L, 12, SAFE_W, 40, GFX_SET);
         gfx_text_center(18, "!", 4, GFX_CLEAR);
-        gfx_text_center(56, "PRESS OK!", 1, GFX_SET);
+        gfx_text_center(BOTTOM_Y, "PRESS OK!", 1, GFX_SET);
         break;
     case GAME_PHASE_SHOW:
         if (g->last_ok) {
             snprintf(buf, sizeof(buf), "%lu ms", (unsigned long)g->last_ms);
             gfx_text_center(24, buf, 2, GFX_SET);
-            gfx_text_center(56, g->last_ms <= GAME_REACT_WIN_MS ? "Fast!" : "Slow...", 1, GFX_SET);
+            gfx_text_center(BOTTOM_Y, g->last_ms <= GAME_REACT_WIN_MS ? "Fast!" : "Slow...", 1, GFX_SET);
         } else {
             gfx_text_center(24, "TOO SOON", 2, GFX_SET);
-            gfx_text_center(56, "Foul!", 1, GFX_SET);
+            gfx_text_center(BOTTOM_Y, "Foul!", 1, GFX_SET);
         }
         break;
     case GAME_PHASE_END: {
         uint32_t avg = g->total_ms / GAME_REACT_ROUNDS;
-        snprintf(buf, sizeof(buf), "AVG %lu ms", (unsigned long)avg);
-        gfx_text_center(14, buf, 1, GFX_SET);
-        mini_pet(m, 48, 22, g->won ? &SPR_EYES_HAPPY : &SPR_EYES_SAD, g->won ? &SPR_MOUTH_OPEN : &SPR_MOUTH_FROWN);
-        gfx_text_center(56, g->won ? "You win! MOOD+" : "Try again...", 1, GFX_SET);
+        if (g->best_ms) {
+            snprintf(buf, sizeof(buf), "AVG %lu BEST %lu", (unsigned long)avg, (unsigned long)g->best_ms);
+        } else {
+            snprintf(buf, sizeof(buf), "AVG %lu ms", (unsigned long)avg);
+        }
+        gfx_text_center(12, buf, 1, GFX_SET);
+        mini_pet(m, 48, 21, g->won ? &SPR_EYES_HAPPY : &SPR_EYES_SAD, g->won ? &SPR_MOUTH_OPEN : &SPR_MOUTH_FROWN);
+        gfx_text_center(BOTTOM_Y, g->won ? "You win! MOOD+" : "Try again...", 1, GFX_SET);
         break;
     }
     default:
@@ -669,12 +683,12 @@ static void draw_game_react(const ui_model_t *m)
 static void stat_bar(int y, const char *label, float v)
 {
     char buf[8];
-    gfx_text(0, y, label, 1, GFX_SET);
+    gfx_text(SAFE_L, y, label, 1, GFX_SET);
     gfx_rect(38, y, 66, 7, GFX_SET);
     int w = (int)(v * 62.0f / 100.0f + 0.5f);
     gfx_fill_rect(40, y + 2, w, 3, GFX_SET);
     snprintf(buf, sizeof(buf), "%3d", (int)(v + 0.5f));
-    gfx_text_right(127, y, buf, 1, GFX_SET);
+    gfx_text_right(SAFE_R, y, buf, 1, GFX_SET);
 }
 
 static void draw_status(const ui_model_t *m)
@@ -691,20 +705,20 @@ static void draw_status(const ui_model_t *m)
     } else if (m->status_page == 1) {
         int y = 12;
         snprintf(buf, sizeof(buf), "Stage %s", pet_stage_name(p->stage));
-        gfx_text(0, y, buf, 1, GFX_SET);
-        y += 9;
+        gfx_text(SAFE_L, y, buf, 1, GFX_SET);
+        y += 8;
         snprintf(buf, sizeof(buf), "Form  %s", pet_form_name(p->form));
-        gfx_text(0, y, buf, 1, GFX_SET);
-        y += 9;
+        gfx_text(SAFE_L, y, buf, 1, GFX_SET);
+        y += 8;
         snprintf(buf, sizeof(buf), "Age   %lud %02luh %02lum", (unsigned long)(p->age_s / 86400), (unsigned long)((p->age_s / 3600) % 24), (unsigned long)((p->age_s / 60) % 60));
-        gfx_text(0, y, buf, 1, GFX_SET);
-        y += 9;
+        gfx_text(SAFE_L, y, buf, 1, GFX_SET);
+        y += 8;
         snprintf(buf, sizeof(buf), "Weight %ug%s", (unsigned)p->weight, p->weight > PET_FAT_WEIGHT ? " FAT" : "");
-        gfx_text(0, y, buf, 1, GFX_SET);
-        y += 9;
+        gfx_text(SAFE_L, y, buf, 1, GFX_SET);
+        y += 8;
         snprintf(buf, sizeof(buf), "Care %ld  Gen %u", (long)p->care, (unsigned)p->generation);
-        gfx_text(0, y, buf, 1, GFX_SET);
-        y += 9;
+        gfx_text(SAFE_L, y, buf, 1, GFX_SET);
+        y += 8;
         if (p->stage == PET_STAGE_DEAD) {
             snprintf(buf, sizeof(buf), "Cause %s", pet_death_name(p->death));
         } else {
@@ -713,32 +727,32 @@ static void draw_status(const ui_model_t *m)
                 snprintf(buf, sizeof(buf), "Feeling fine");
             }
         }
-        gfx_text(0, y, buf, 1, GFX_SET);
+        gfx_text(SAFE_L, y, buf, 1, GFX_SET);
     } else {
         const sensor_snapshot_t *s = &m->sensors;
         int y = 12;
         snprintf(buf, sizeof(buf), "Light %4dmV %s", s->light_mv_filtered, s->light_ok ? (s->dark ? "DARK" : "LIT") : "N/A");
-        gfx_text(0, y, buf, 1, GFX_SET);
-        y += 9;
+        gfx_text(SAFE_L, y, buf, 1, GFX_SET);
+        y += 8;
         if (s->mpu_ok) {
             snprintf(buf, sizeof(buf), "Temp %.1fC %s", (double)s->temp_c, s->upside_down ? "FLIP" : "UP");
         } else {
             snprintf(buf, sizeof(buf), "MPU6050 N/A");
         }
-        gfx_text(0, y, buf, 1, GFX_SET);
-        y += 9;
+        gfx_text(SAFE_L, y, buf, 1, GFX_SET);
+        y += 8;
         snprintf(buf, sizeof(buf), "Acc %+.1f %+.1f %+.1f", (double)s->ax, (double)s->ay, (double)s->az);
-        gfx_text(0, y, buf, 1, GFX_SET);
-        y += 9;
+        gfx_text(SAFE_L, y, buf, 1, GFX_SET);
+        y += 8;
         if (s->touch_ok) {
             snprintf(buf, sizeof(buf), "Touch %lu/%lu%s", (unsigned long)s->touch_value, (unsigned long)s->touch_threshold, s->touch_pressed ? "*" : "");
         } else {
             snprintf(buf, sizeof(buf), "Touch N/A");
         }
-        gfx_text(0, y, buf, 1, GFX_SET);
-        y += 9;
+        gfx_text(SAFE_L, y, buf, 1, GFX_SET);
+        y += 8;
         snprintf(buf, sizeof(buf), "Clap %lu Shake %lu", (unsigned long)s->claps, (unsigned long)s->shakes);
-        gfx_text(0, y, buf, 1, GFX_SET);
+        gfx_text(SAFE_L, y, buf, 1, GFX_SET);
     }
 }
 
@@ -749,7 +763,7 @@ static void draw_settings(const ui_model_t *m)
     static const char *VOL[] = { "MUTE", "LOW", "MID", "HIGH" };
     int first = m->settings_index > 4 ? m->settings_index - 4 : 0;
     for (int i = first; i < SET_COUNT && i < first + 5; i++) {
-        int y = 11 + (i - first) * 10;
+        int y = 12 + (i - first) * 10;
         switch (i) {
         case SET_VOLUME:
             snprintf(buf, sizeof(buf), "Volume    %s", VOL[m->volume > 3 ? 3 : m->volume]);
@@ -771,10 +785,10 @@ static void draw_settings(const ui_model_t *m)
             break;
         }
         if (i == m->settings_index) {
-            gfx_fill_rect(0, y - 1, GFX_W, 10, GFX_SET);
-            gfx_text(2, y, buf, 1, GFX_CLEAR);
+            gfx_fill_rect(SAFE_L, y - 1, SAFE_W, 10, GFX_SET);
+            gfx_text(SAFE_L + 2, y, buf, 1, GFX_CLEAR);
         } else {
-            gfx_text(2, y, buf, 1, GFX_SET);
+            gfx_text(SAFE_L + 2, y, buf, 1, GFX_SET);
         }
     }
 }
@@ -784,20 +798,20 @@ static void draw_confirm(const ui_model_t *m)
     (void)m;
     draw_title("NEW EGG", NULL);
     spr(&SPR_EGG0, 48, 12);
-    gfx_text_center(46, "Start over?", 1, GFX_SET);
-    gfx_text_center(56, "OK:yes  BACK:no", 1, GFX_SET);
+    gfx_text_center(45, "Start over?", 1, GFX_SET);
+    gfx_text_center(BOTTOM_Y, "OK:yes  BACK:no", 1, GFX_SET);
 }
 
 static void draw_boot(const ui_model_t *m)
 {
-    gfx_text(0, 0, APP_NAME " v" APP_VERSION, 1, GFX_SET);
-    gfx_hline(0, 9, GFX_W, GFX_SET);
+    gfx_text(SAFE_L, SAFE_T, APP_NAME " v" APP_VERSION, 1, GFX_SET);
+    gfx_hline(SAFE_L, TITLE_LINE_Y, SAFE_W, GFX_SET);
     for (int i = 0; i < m->boot.count && i < 6; i++) {
-        gfx_text(0, 11 + i * 9, m->boot.line[i], 1, GFX_SET);
+        gfx_text(SAFE_L, 12 + i * 8, m->boot.line[i], 1, GFX_SET);
     }
-    spr(&SPR_BABY0, 94, 20);
-    spr(&SPR_EYES_HAPPY, 94 + 9, 20 + 18);
-    spr(&SPR_MOUTH_SMILE, 94 + 12, 20 + 24);
+    spr(&SPR_BABY0, SAFE_R - 33, 20);
+    spr(&SPR_EYES_HAPPY, SAFE_R - 33 + 9, 20 + 18);
+    spr(&SPR_MOUTH_SMILE, SAFE_R - 33 + 12, 20 + 24);
 }
 
 void ui_render(const ui_model_t *m)

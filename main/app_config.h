@@ -101,6 +101,8 @@
 #define SENSOR_FLIP_CONFIRM         2
 
 #define INPUT_QUEUE_LEN             24
+#define UI_MARGIN_X                 3   /* OLED 左右留白 px，建議 0~3 */
+#define UI_MARGIN_Y                 2   /* OLED 上下留白 px，建議 0~2 */
 #define UI_FPS                      15
 #define UI_TOAST_MS                 1400
 #define UI_MENU_TIMEOUT_MS          30000

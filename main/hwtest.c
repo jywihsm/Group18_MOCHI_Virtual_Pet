@@ -144,22 +144,22 @@ void hwtest_run(const hw_status_t *hw)
         if (hw->oled) {
             char line[24];
             gfx_clear();
-            gfx_text(0, 0, "HW TEST", 1, GFX_SET);
-            gfx_text_right(127, 0, i2c_summary, 1, GFX_SET);
-            gfx_hline(0, 9, GFX_W, GFX_SET);
+            gfx_text(UI_MARGIN_X, UI_MARGIN_Y, "HW TEST", 1, GFX_SET);
+            gfx_text_right(GFX_W - UI_MARGIN_X, UI_MARGIN_Y, i2c_summary, 1, GFX_SET);
+            gfx_hline(UI_MARGIN_X, UI_MARGIN_Y + 8, GFX_W - 2 * UI_MARGIN_X, GFX_SET);
             snprintf(line, sizeof(line), "LIGHT %4dmV r%4d", lr.mv_filtered, lr.raw);
-            gfx_text(0, 11, hw->light ? line : "LIGHT --", 1, GFX_SET);
+            gfx_text(UI_MARGIN_X, 12, hw->light ? line : "LIGHT --", 1, GFX_SET);
             snprintf(line, sizeof(line), "TOUCH %4lu/%4lu %s", (unsigned long)tr.value, (unsigned long)tr.threshold, tr.pressed ? "P" : "-");
-            gfx_text(0, 20, hw->touch ? line : "TOUCH --", 1, GFX_SET);
+            gfx_text(UI_MARGIN_X, 20, hw->touch ? line : "TOUCH --", 1, GFX_SET);
             snprintf(line, sizeof(line), "ACC %+.2f %+.2f %+.2f", (double)ms.ax, (double)ms.ay, (double)ms.az);
-            gfx_text(0, 29, hw->mpu ? line : "MPU --", 1, GFX_SET);
+            gfx_text(UI_MARGIN_X, 28, hw->mpu ? line : "MPU --", 1, GFX_SET);
             snprintf(line, sizeof(line), "T%4.1fC SND%d n%lu", (double)(ms.temp_c + TEMP_OFFSET_C), sound_level(), (unsigned long)claps);
-            gfx_text(0, 38, line, 1, GFX_SET);
+            gfx_text(UI_MARGIN_X, 36, line, 1, GFX_SET);
             snprintf(line, sizeof(line), "BTN %c %c %c %c", (btn & 1) ? 'L' : '.', (btn & 2) ? 'R' : '.', (btn & 4) ? 'O' : '.',
                      (btn & 8) ? 'B' : '.');
-            gfx_text(0, 47, line, 1, GFX_SET);
-            gfx_fill_rect(0, 55, GFX_W, 9, GFX_SET);
-            gfx_text(2, 56, last_event, 1, GFX_CLEAR);
+            gfx_text(UI_MARGIN_X, 44, line, 1, GFX_SET);
+            gfx_fill_rect(UI_MARGIN_X, 53, GFX_W - 2 * UI_MARGIN_X, 9, GFX_SET);
+            gfx_text(UI_MARGIN_X + 2, 54, last_event, 1, GFX_CLEAR);
             ssd1306_flush();
         }
 
