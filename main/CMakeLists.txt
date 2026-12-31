@@ -1,0 +1,40 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "app_shared.c"
+        "hwtest.c"
+        "drivers/i2c_bus.c"
+        "drivers/ssd1306.c"
+        "drivers/oled_gfx.c"
+        "drivers/mpu6050.c"
+        "drivers/audio_i2s.c"
+        "drivers/buttons.c"
+        "drivers/touch.c"
+        "drivers/light.c"
+        "drivers/sound.c"
+        "drivers/vibration.c"
+        "storage/save.c"
+        "pet/pet_state.c"
+        "pet/sounds.c"
+        "tasks/audio_task.c"
+        "tasks/feedback.c"
+        "tasks/sensor_task.c"
+        "tasks/pet_task.c"
+        "tasks/ui_task.c"
+        "tasks/console_task.c"
+        "ui/ui_render.c"
+    INCLUDE_DIRS "."
+    PRIV_REQUIRES
+        esp_driver_i2c
+        esp_driver_i2s
+        esp_driver_gpio
+        esp_driver_gptimer
+        esp_driver_ledc
+        esp_driver_uart
+        esp_driver_touch_sens
+        esp_adc
+        esp_timer
+        esp_hw_support
+        esp_system
+        nvs_flash
+)
