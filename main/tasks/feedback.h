@@ -1,0 +1,36 @@
+#pragma once
+
+typedef enum {
+    FB_CURSOR = 0,
+    FB_OK,
+    FB_BACK,
+    FB_DENY,
+    FB_EAT,
+    FB_HAPPY,
+    FB_SAD,
+    FB_ANGRY,
+    FB_HUNGRY,
+    FB_POOP,
+    FB_SICK,
+    FB_CLEAN,
+    FB_BATH,
+    FB_MEDICINE,
+    FB_DIZZY,
+    FB_PLAY,
+    FB_PURR,
+    FB_GO,
+    FB_RIGHT,
+    FB_WRONG,
+    FB_CRACK,
+    FB_HATCH,
+    FB_EVOLVE,
+    FB_DEATH,
+    FB_WIN,
+    FB_LOSE,
+    FB_DANCE,
+    FB_YAWN,
+    FB_CARE_MISS,
+    FB_COUNT,
+} feedback_t;
+
+void feedback(feedback_t id);
