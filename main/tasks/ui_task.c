@@ -19,6 +19,7 @@
 #include "feedback.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "pet/sounds.h"
 #include "pet_task.h"
 #include "sensor_task.h"
 #include "storage/save.h"
@@ -52,6 +53,7 @@ static uint32_t s_combo_start_ms;
 static bool s_combo_fired;
 static uint32_t s_last_input_ms;
 static bool s_bgm_on;
+static bool s_death_loop_on;
 static bool s_lp_active;
 static uint32_t s_lp_window_until_ms;
 static uint32_t s_wake_swallow_until_ms;
@@ -148,8 +150,17 @@ static void start_anim(anim_t a, uint32_t dur)
     start_anim_from(a, dur, s_m.pet.stage, s_m.pet.form);
 }
 
+static bool is_game_screen(screen_t s)
+{
+    return s == SCR_GAME_SELECT || s == SCR_GAME_GUESS || s == SCR_GAME_REACT || s == SCR_GAME_RUN;
+}
+
 static void go(screen_t s)
 {
+    /* 離開小遊戲時，停掉還沒播完的進場音檔 */
+    if (is_game_screen(s_m.screen) && !is_game_screen(s)) {
+        audio_stop_clip();
+    }
     s_m.screen = s;
 }
 
@@ -351,6 +362,7 @@ static void toggle_time_accel(void)
 {
     uint16_t ns = pet_task_time_scale() > 1 ? 1 : TIME_ACCEL_FACTOR;
     pet_task_set_time_scale(ns);
+    audio_stop_clip();
     settings_save();
     toast("TIME x%u", (unsigned)ns);
     feedback(FB_OK);
@@ -625,7 +637,7 @@ static void menu_activate(void)
         }
         s_m.sub_index = 0;
         go(SCR_GAME_SELECT);
-        feedback(FB_OK);
+        feedback(FB_GAME_ENTER);
         break;
     case MENU_STATUS:
         s_m.status_page = 0;
@@ -672,7 +684,10 @@ static void settings_change(void)
             }
         }
         pet_task_set_time_scale(SPEEDS[next]);
-        feedback(FB_OK);
+        if (SPEEDS[next] != TIME_RUSH_SCALE) {
+            audio_stop_clip();
+        }
+        feedback(SPEEDS[next] == TIME_RUSH_SCALE ? FB_TIME_RUSH : FB_OK);
         ui_log("[ui] time scale -> x%u\n", (unsigned)SPEEDS[next]);
         break;
     }
@@ -1301,6 +1316,11 @@ static void update_outputs(void)
     if (want_bgm != s_bgm_on) {
         s_bgm_on = want_bgm;
         audio_set_bgm(want_bgm);
+    }
+    bool want_death = p->stage == PET_STAGE_DEAD && g_settings.volume > 0 && s_m.screen != SCR_BOOT;
+    if (want_death != s_death_loop_on) {
+        s_death_loop_on = want_death;
+        audio_set_loop(want_death ? SFX_DEATH_LOOP : -1);
     }
     bool want_dim = s_m.sensors.dark || p->asleep;
     if (want_dim != s_dim) {

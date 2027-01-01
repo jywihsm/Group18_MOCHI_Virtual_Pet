@@ -1,6 +1,27 @@
 #include "sounds.h"
 
+#include <stddef.h>
+#include "app_config.h"
 #include "pcm_samples.h"
+/* 本機音檔（不進 git）。沒有這個檔案時，改用下面的合成音效。 */
+#if __has_include("adpcm_time_rush_local.h")
+#include "adpcm_time_rush_local.h"
+#define HAS_TIME_RUSH_PCM 1
+#else
+#define HAS_TIME_RUSH_PCM 0
+#endif
+#if __has_include("adpcm_game_enter_local.h")
+#include "adpcm_game_enter_local.h"
+#define HAS_GAME_ENTER_PCM 1
+#else
+#define HAS_GAME_ENTER_PCM 0
+#endif
+#if __has_include("adpcm_death_loop_local.h")
+#include "adpcm_death_loop_local.h"
+#define HAS_DEATH_LOOP 1
+#else
+#define HAS_DEATH_LOOP 0
+#endif
 
 #define N(x) (sizeof(x) / sizeof((x)[0]))
 
@@ -79,6 +100,37 @@ static const tone_seg_t seg_yawn[] = {
     { 500, 700, 200, WAVE_TRIANGLE, 150 },
     { 700, 350, 350, WAVE_TRIANGLE, 150 },
 };
+#if !HAS_TIME_RUSH_PCM
+/* 時間衝刺：滴答聲越走越快，接上滑音，最後一聲亮音（約 2.3 秒，原創） */
+static const tone_seg_t seg_time_rush[] = {
+    { 1500, 1125, 14, WAVE_SQUARE25, 120 }, { 0, 0, 230, WAVE_SQUARE25, 0 },
+    { 1205, 903, 14, WAVE_SQUARE25, 120 }, { 0, 0, 200, WAVE_SQUARE25, 0 },
+    { 1610, 1207, 14, WAVE_SQUARE25, 120 }, { 0, 0, 170, WAVE_SQUARE25, 0 },
+    { 1315, 986, 14, WAVE_SQUARE25, 120 }, { 0, 0, 145, WAVE_SQUARE25, 0 },
+    { 1720, 1290, 14, WAVE_SQUARE25, 120 }, { 0, 0, 120, WAVE_SQUARE25, 0 },
+    { 1425, 1068, 14, WAVE_SQUARE25, 120 }, { 0, 0, 100, WAVE_SQUARE25, 0 },
+    { 1830, 1372, 14, WAVE_SQUARE25, 120 }, { 0, 0, 82, WAVE_SQUARE25, 0 },
+    { 1535, 1151, 14, WAVE_SQUARE25, 120 }, { 0, 0, 66, WAVE_SQUARE25, 0 },
+    { 1940, 1455, 14, WAVE_SQUARE25, 120 }, { 0, 0, 52, WAVE_SQUARE25, 0 },
+    { 1645, 1233, 14, WAVE_SQUARE25, 120 }, { 0, 0, 40, WAVE_SQUARE25, 0 },
+    { 2050, 1537, 14, WAVE_SQUARE25, 120 }, { 0, 0, 30, WAVE_SQUARE25, 0 },
+    { 1755, 1316, 14, WAVE_SQUARE25, 120 }, { 0, 0, 22, WAVE_SQUARE25, 0 },
+    { 2160, 1620, 14, WAVE_SQUARE25, 120 }, { 0, 0, 16, WAVE_SQUARE25, 0 },
+    { 1865, 1398, 14, WAVE_SQUARE25, 120 }, { 0, 0, 12, WAVE_SQUARE25, 0 },
+    { 260, 2400, 420, WAVE_TRIANGLE, 190 },
+    { 0, 0, 40, WAVE_TRIANGLE, 0 },
+    { 1175, 1175, 70, WAVE_SQUARE25, 110 },
+    { 1760, 1760, 260, WAVE_SINE, 200 },
+};
+#endif
+#if !HAS_GAME_ENTER_PCM
+static const tone_seg_t seg_game_enter[] = {
+    { 587, 587, 70, WAVE_SQUARE25, 100 },
+    { 880, 880, 70, WAVE_SQUARE25, 100 },
+    { 740, 740, 70, WAVE_SQUARE25, 100 },
+    { 1175, 1175, 160, WAVE_SQUARE25, 100 },
+};
+#endif
 
 const sfx_def_t g_sfx[SFX_COUNT] = {
     [SFX_CURSOR] = { seg_cursor, N(seg_cursor), NULL, 0, 0 },
@@ -102,6 +154,19 @@ const sfx_def_t g_sfx[SFX_COUNT] = {
     [SFX_WRONG] = { seg_wrong, N(seg_wrong), NULL, 0, 0 },
     [SFX_CRACK] = { seg_crack, N(seg_crack), NULL, 0, 0 },
     [SFX_YAWN] = { seg_yawn, N(seg_yawn), NULL, 0, 0 },
+#if HAS_TIME_RUSH_PCM
+    [SFX_TIME_RUSH] = { .adpcm = adpcm_time_rush, .pcm_len = ADPCM_TIME_RUSH_SAMPLES, .pcm_vol = TIME_RUSH_PCM_VOL },
+#else
+    [SFX_TIME_RUSH] = { seg_time_rush, N(seg_time_rush), NULL, 0, 0 },
+#endif
+#if HAS_GAME_ENTER_PCM
+    [SFX_GAME_ENTER] = { .adpcm = adpcm_game_enter, .pcm_len = ADPCM_GAME_ENTER_SAMPLES, .pcm_vol = GAME_ENTER_PCM_VOL },
+#else
+    [SFX_GAME_ENTER] = { seg_game_enter, N(seg_game_enter), NULL, 0, 0 },
+#endif
+#if HAS_DEATH_LOOP
+    [SFX_DEATH_LOOP] = { .adpcm = adpcm_death_loop, .pcm_len = ADPCM_DEATH_LOOP_SAMPLES, .pcm_vol = DEATH_LOOP_PCM_VOL },
+#endif
 };
 
 static const note_t bgm_lead[] = {
@@ -182,7 +247,7 @@ const char *sfx_name(int id)
 {
     static const char *names[SFX_COUNT] = {
         "CURSOR", "OK", "BACK", "DENY", "EAT", "HAPPY", "SAD", "ANGRY", "ALERT", "POOP", "CLEAN",
-        "BATH", "MEDICINE", "DIZZY", "BOING", "PURR", "GO", "RIGHT", "WRONG", "CRACK", "YAWN",
+        "BATH", "MEDICINE", "DIZZY", "BOING", "PURR", "GO", "RIGHT", "WRONG", "CRACK", "YAWN", "TIME_RUSH", "GAME_ENTER", "DEATH_LOOP",
     };
     return (id >= 0 && id < SFX_COUNT) ? names[id] : "?";
 }

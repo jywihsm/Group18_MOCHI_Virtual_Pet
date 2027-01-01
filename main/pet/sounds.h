@@ -24,6 +24,7 @@ typedef struct {
     const int16_t *pcm;
     uint32_t pcm_len;
     uint8_t pcm_vol;
+    const uint8_t *adpcm;   /* 非 NULL = 長音檔（IMA ADPCM）：用獨立通道播放，不會被其他音效切斷 */
 } sfx_def_t;
 
 typedef struct {
@@ -65,6 +66,9 @@ typedef enum {
     SFX_WRONG,
     SFX_CRACK,
     SFX_YAWN,
+    SFX_TIME_RUSH,
+    SFX_GAME_ENTER,
+    SFX_DEATH_LOOP,
     SFX_COUNT,
 } sfx_id_t;
 

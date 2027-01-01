@@ -24,6 +24,7 @@ static const vib_step_t VIB_ANGRY[] = { { 100, 400 } };
 static const vib_step_t VIB_DIZZY[] = { { 40, 100 }, { 60, 100 }, { 80, 100 }, { 100, 200 } };
 static const vib_step_t VIB_EVOLVE[] = { { 40, 200 }, { 60, 200 }, { 80, 200 }, { 100, 400 } };
 static const vib_step_t VIB_DEATH[] = { { 100, 800 }, { 0, 300 }, { 60, 800 } };
+static const vib_step_t VIB_TIME_RUSH[] = { { 50, 60 }, { 0, 300 }, { 60, 60 }, { 0, 200 }, { 70, 60 }, { 0, 120 }, { 80, 60 }, { 0, 60 }, { 100, 500 } };
 static const vib_step_t VIB_PURR[] = { { 40, 300 } };
 
 static const feedback_def_t DEFS[FB_COUNT] = {
@@ -57,6 +58,8 @@ static const feedback_def_t DEFS[FB_COUNT] = {
     [FB_YAWN] = { SFX_YAWN, -1, NULL, 0 },
     [FB_CARE_MISS] = { SFX_SAD, -1, VIB_HUNGRY, N(VIB_HUNGRY) },
     [FB_CRASH] = { SFX_WRONG, -1, VIB_ANGRY, N(VIB_ANGRY) },
+    [FB_TIME_RUSH] = { SFX_TIME_RUSH, -1, VIB_TIME_RUSH, N(VIB_TIME_RUSH) },
+    [FB_GAME_ENTER] = { SFX_GAME_ENTER, -1, VIB_TAP, N(VIB_TAP) },
 };
 
 void feedback(feedback_t id)

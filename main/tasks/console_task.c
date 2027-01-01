@@ -16,6 +16,7 @@
 #include "esp_heap_caps.h"
 #include "esp_rom_sys.h"
 #include "esp_system.h"
+#include "feedback.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "pet/sounds.h"
@@ -328,6 +329,11 @@ static void execute(char *line)
         }
     } else if (strcmp(c, "SPEED") == 0) {
         if (parse_long(tok[1], &v) && v >= 1 && v <= TIME_SCALE_MAX) {
+            if (v == TIME_RUSH_SCALE && pet_task_time_scale() != v) {
+                feedback(FB_TIME_RUSH);
+            } else if (v != TIME_RUSH_SCALE) {
+                audio_stop_clip();
+            }
             pet_task_set_time_scale((uint16_t)v);
             reply("OK time scale x%ld", v);
         } else {

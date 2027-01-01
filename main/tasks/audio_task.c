@@ -10,6 +10,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "pet/adpcm.h"
 #include "pet/sounds.h"
 
 typedef enum {
@@ -19,6 +20,8 @@ typedef enum {
     ACMD_STOP,
     ACMD_TONE,
     ACMD_VOLUME,
+    ACMD_STOP_CLIP,
+    ACMD_LOOP,
 } acmd_t;
 
 typedef struct {
@@ -68,16 +71,20 @@ static uint32_t s_seg_len;
 static int32_t s_seg_peak;
 static osc_t s_sfx_osc;
 static uint32_t s_pcm_pos;
+static const sfx_def_t *s_clip;
+static uint32_t s_clip_pos;
+static adpcm_state_t s_clip_dec;
+static const sfx_def_t *s_loop;     /* 要一直循環的長音檔，NULL = 沒有 */
 static tone_seg_t s_tone_seg;
 static sfx_def_t s_tone_def;
 
-static int32_t s_master = 150;
+static int32_t s_master;
 static volatile int64_t s_loud_until_us;
 static audio_stats_t s_stats;
 static uint64_t s_render_cycles_sum;
 static bool s_hw_ok;
 
-static const int32_t VOLUME_TABLE[4] = { 0, 70, 150, 256 };
+static const int32_t VOLUME_TABLE[4] = AUDIO_VOLUME_LEVELS;
 
 static uint32_t hz_to_inc(uint32_t hz)
 {
@@ -246,7 +253,33 @@ static void sfx_start(const sfx_def_t *def)
 
 static bool sfx_active(void)
 {
-    return s_sfx != NULL;
+    return s_sfx != NULL || s_clip != NULL;
+}
+
+static void clip_start(const sfx_def_t *def)
+{
+    if (s_music && s_music_id != MUSIC_BGM) {
+        music_stop();
+    }
+    s_clip = def;
+    s_clip_pos = 0;
+    s_clip_dec = (adpcm_state_t){ 0 };
+    s_loud_until_us = INT64_MAX;
+}
+
+static int32_t clip_sample(void)
+{
+    uint8_t code = (s_clip->adpcm[s_clip_pos >> 1] >> ((s_clip_pos & 1) * 4)) & 0x0F;
+    int32_t v = (int32_t)adpcm_decode(&s_clip_dec, code) * s_clip->pcm_vol / 255;
+    if (++s_clip_pos >= s_clip->pcm_len) {
+        if (s_clip == s_loop) {
+            s_clip_pos = 0;
+            s_clip_dec = (adpcm_state_t){ 0 };
+        } else {
+            s_clip = NULL;
+        }
+    }
+    return v;
 }
 
 static int32_t sfx_sample(void)
@@ -289,7 +322,9 @@ static void render(int16_t *out, int frames)
 {
     for (int i = 0; i < frames; i++) {
         int32_t m = 0;
-        if (s_music) {
+        if (s_clip) {
+            m = clip_sample();      /* 播長音檔時，音樂先暫停 */
+        } else if (s_music) {
             m = (track_sample(&s_lead) + track_sample(&s_bass)) * s_music_gain / 256;
             if (!s_lead.active && !s_bass.active) {
                 if (s_music->loop) {
@@ -319,11 +354,17 @@ static void handle_cmd(const audio_cmd_t *c)
     switch (c->cmd) {
     case ACMD_SFX:
         if (c->id < SFX_COUNT) {
-            sfx_start(&g_sfx[c->id]);
+            if (g_sfx[c->id].adpcm) {
+                clip_start(&g_sfx[c->id]);
+            } else if (g_sfx[c->id].nsegs > 0 || g_sfx[c->id].pcm) {
+                sfx_start(&g_sfx[c->id]);
+            }
         }
         break;
     case ACMD_MUSIC:
-        music_start(c->id);
+        if (!s_clip) {
+            music_start(c->id);
+        }
         break;
     case ACMD_BGM:
         s_bgm_wanted = c->id != 0;
@@ -334,6 +375,19 @@ static void handle_cmd(const audio_cmd_t *c)
     case ACMD_STOP:
         music_stop();
         s_sfx = NULL;
+        s_clip = NULL;
+        s_loop = NULL;
+        break;
+    case ACMD_STOP_CLIP:
+        if (s_clip != s_loop) {
+            s_clip = NULL;
+        }
+        break;
+    case ACMD_LOOP:
+        if (s_clip && s_clip == s_loop) {
+            s_clip = NULL;
+        }
+        s_loop = (c->id < SFX_COUNT && g_sfx[c->id].adpcm) ? &g_sfx[c->id] : NULL;
         break;
     case ACMD_TONE:
         s_tone_seg.f0 = c->a;
@@ -356,7 +410,7 @@ static void handle_cmd(const audio_cmd_t *c)
 
 static bool is_loud(void)
 {
-    return s_sfx != NULL || (s_music != NULL && s_music_id != MUSIC_BGM);
+    return s_sfx != NULL || s_clip != NULL || (s_music != NULL && s_music_id != MUSIC_BGM);
 }
 
 static void audio_task(void *arg)
@@ -377,6 +431,9 @@ static void audio_task(void *arg)
         while (xQueueReceive(g_audio_cmd_queue, &cmd, wait) == pdTRUE) {
             handle_cmd(&cmd);
             wait = 0;
+        }
+        if (!s_clip && s_loop) {
+            clip_start(s_loop);
         }
         if (!music_active() && s_bgm_wanted) {
             music_start(MUSIC_BGM);
@@ -483,6 +540,16 @@ void audio_stop(void)
     send_cmd(ACMD_STOP, 0, 0, 0);
 }
 
+void audio_stop_clip(void)
+{
+    send_cmd(ACMD_STOP_CLIP, 0, 0, 0);
+}
+
+void audio_set_loop(int sfx_id)
+{
+    send_cmd(ACMD_LOOP, sfx_id < 0 ? 0xFF : (uint8_t)sfx_id, 0, 0);
+}
+
 void audio_tone(uint16_t hz, uint16_t ms)
 {
     send_cmd(ACMD_TONE, 0, hz, ms);
@@ -504,6 +571,6 @@ void audio_get_stats(audio_stats_t *out)
     out->avg_render_us = s_stats.chunks ? (uint32_t)(s_render_cycles_sum / s_stats.chunks) : 0;
     out->music_id = (uint8_t)(s_music_id < 0 ? 0xFF : s_music_id);
     out->music_on = s_music != NULL;
-    out->sfx_on = s_sfx != NULL;
+    out->sfx_on = sfx_active();
     out->i2s_on = audio_i2s_is_enabled();
 }

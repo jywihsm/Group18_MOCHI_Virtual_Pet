@@ -31,6 +31,8 @@ typedef enum {
     FB_YAWN,
     FB_CARE_MISS,
     FB_CRASH,
+    FB_TIME_RUSH,
+    FB_GAME_ENTER,
     FB_COUNT,
 } feedback_t;
 

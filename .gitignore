@@ -8,3 +8,6 @@ managed_components/
 dependencies.lock
 __pycache__/
 tools/preview/
+# 只供個人使用的音檔，不可上傳
+tools/sounds/local/
+*_local.h

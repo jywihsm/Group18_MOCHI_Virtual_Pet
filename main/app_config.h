@@ -109,10 +109,15 @@
 #define UI_BOOT_SCREEN_MS           2500
 #define UI_WALK_MIN_X               18
 #define UI_WALK_MAX_X               62
-#define UI_SPEED_STEPS              { 1, 10, TIME_ACCEL_FACTOR, 600 }
+#define UI_SPEED_STEPS              { 1, 10, TIME_ACCEL_FACTOR, TIME_RUSH_SCALE }
 
 #define PET_TICK_MS                 1000
 #define TIME_ACCEL_FACTOR           60
+#define AUDIO_VOLUME_LEVELS         { 0, 25, 55, 110 }  /* 主音量 關／低／中／高，256 = 原始大小 */
+#define TIME_RUSH_SCALE             600     /* 切到這個倍率時播放「時間衝刺」音效 */
+#define TIME_RUSH_PCM_VOL           180     /* 本機音檔的音量 0~255 */
+#define GAME_ENTER_PCM_VOL          180     /* 進入小遊戲的本機音檔音量 0~255 */
+#define DEATH_LOOP_PCM_VOL          220     /* 死亡後循環播放的本機音檔音量 0~255 */
 #define TIME_SCALE_MAX              3600
 #define SAVE_INTERVAL_S             300
 #define STATUS_LOG_PERIOD_MS        5000
