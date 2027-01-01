@@ -221,4 +221,22 @@
 #define GAME_REACT_MIN_HUMAN_US     80000
 #define GAME_GUESS_SHOW_MS          1200
 #define GAME_REACT_SHOW_MS          1500
+/* MOCHI 跑酷：距離單位 px，速度 px/s */
+#define GAME_RUN_FPS                25
+#define GAME_RUN_STEP_MS            10
+#define GAME_RUN_GOAL_MS            20000
+#define GAME_RUN_SPEED_START        55.0f
+#define GAME_RUN_SPEED_MAX          180.0f
+#define GAME_RUN_ACCEL              2.0f
+#define GAME_RUN_JUMP_V             150.0f
+#define GAME_RUN_JUMP_CUT_V         75.0f
+#define GAME_RUN_GRAVITY            480.0f
+#define GAME_RUN_JUMP_BUFFER_MS     120
+#define GAME_RUN_GAP_MIN_MS         1000
+#define GAME_RUN_GAP_MAX_MS         1900
+#define GAME_RUN_TALL_AFTER_MS      8000
+#define GAME_RUN_PET_X              12
+#define GAME_RUN_SPAWN_X            128.0f
+#define GAME_RUN_CRASH_MS           900
+#define GAME_RUN_END_GUARD_MS       500
 #define GAME_END_SCREEN_MS          3500

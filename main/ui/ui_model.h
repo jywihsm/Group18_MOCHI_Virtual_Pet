@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "game/run_game.h"
 #include "pet/pet_state.h"
 #include "tasks/sensor_types.h"
 
@@ -13,6 +14,7 @@ typedef enum {
     SCR_GAME_SELECT,
     SCR_GAME_GUESS,
     SCR_GAME_REACT,
+    SCR_GAME_RUN,
     SCR_STATUS,
     SCR_SETTINGS,
     SCR_CONFIRM_RESET,
@@ -30,6 +32,13 @@ typedef enum {
     MENU_SETTINGS,
     MENU_COUNT,
 } menu_item_t;
+
+typedef enum {
+    GAME_GUESS = 0,
+    GAME_REACT,
+    GAME_RUN,
+    GAME_COUNT,
+} game_item_t;
 
 typedef enum {
     SET_VOLUME = 0,
@@ -93,6 +102,8 @@ typedef struct {
     uint32_t last_ms;
     uint32_t total_ms;
     uint32_t best_ms;
+    uint8_t new_best;
+    run_game_t run;
 } game_state_t;
 
 typedef struct {

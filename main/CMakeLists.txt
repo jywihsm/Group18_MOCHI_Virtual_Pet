@@ -14,6 +14,7 @@ idf_component_register(
         "drivers/sound.c"
         "drivers/vibration.c"
         "storage/save.c"
+        "game/run_game.c"
         "pet/pet_state.c"
         "pet/sounds.c"
         "tasks/audio_task.c"

@@ -21,12 +21,17 @@
 #include "freertos/task.h"
 #include "pet_task.h"
 #include "sensor_task.h"
+#include "storage/save.h"
 #include "ui/ui_render.h"
 
 #define BTN_BIT(i)        ((uint8_t)(1u << (i)))
 #define COMBO_ACCEL_MASK  (BTN_BIT(BTN_OK) | BTN_BIT(BTN_BACK))
 #define COMBO_STATS_MASK  (BTN_BIT(BTN_LEFT) | BTN_BIT(BTN_RIGHT))
 #define DEBOUNCE_COMP_US  (BTN_STABLE_SAMPLES * BTN_SAMPLE_PERIOD_US - BTN_SAMPLE_PERIOD_US / 2)
+
+#define RUN_BEST_KEY      "run_best"
+#define RUN_BEST_VERSION  1
+#define RUN_MAX_DT_MS     200
 
 typedef enum {
     COMBO_NONE = 0,
@@ -58,6 +63,8 @@ static bool s_settings_dirty;
 static uint32_t s_boot_until_ms;
 static bool s_uart_wake_ok;
 static uint32_t s_api_errors;
+static uint32_t s_run_best_ms;
+static uint32_t s_run_last_ms;
 
 static void ui_log(const char *fmt, ...)
 {
@@ -368,6 +375,9 @@ static void game_finish(bool won)
     feedback(won ? FB_WIN : FB_LOSE);
     if (s_m.screen == SCR_GAME_GUESS) {
         ui_log("[game] guess finished: %u/%u -> %s\n", (unsigned)g->wins, (unsigned)GAME_GUESS_ROUNDS, won ? "WIN" : "LOSE");
+    } else if (s_m.screen == SCR_GAME_RUN) {
+        ui_log("[game] run finished: %lu ms best %lu ms%s -> %s\n", (unsigned long)g->run.elapsed_ms, (unsigned long)g->best_ms,
+               g->new_best ? " (new)" : "", won ? "WIN" : "LOSE");
     } else {
         ui_log("[game] reaction finished: avg %lu ms best %lu ms fouls %u -> %s\n",
                (unsigned long)(g->total_ms / GAME_REACT_ROUNDS), (unsigned long)g->best_ms, (unsigned)g->fouls, won ? "WIN" : "LOSE");
@@ -465,6 +475,65 @@ static void react_press(uint32_t stamp_us)
     ui_log("[game] reaction round %u: %lu ms\n", (unsigned)(g->round + 1), (unsigned long)ms);
 }
 
+static void run_start(void)
+{
+    game_reset_state();
+    s_m.game.phase = GAME_PHASE_ASK;
+    s_m.game.best_ms = s_run_best_ms;
+    run_game_init(&s_m.game.run, esp_random());
+    go(SCR_GAME_RUN);
+    feedback(FB_OK);
+}
+
+/* 按下 K3 的瞬間（BUTTON_DOWN）就處理，不等放開 */
+static void run_press(void)
+{
+    game_state_t *g = &s_m.game;
+    if (g->phase == GAME_PHASE_ASK) {
+        g->phase = GAME_PHASE_GO;
+        g->phase_start_ms = s_run_last_ms = app_now_ms();
+        feedback(FB_GO);
+    } else if (g->phase == GAME_PHASE_GO) {
+        run_game_press(&g->run);
+    }
+}
+
+static void run_finish(void)
+{
+    game_state_t *g = &s_m.game;
+    if (g->run.elapsed_ms > s_run_best_ms) {
+        s_run_best_ms = g->run.elapsed_ms;
+        g->best_ms = s_run_best_ms;
+        g->new_best = 1;
+        api_ok(save_write_blob(RUN_BEST_KEY, RUN_BEST_VERSION, &s_run_best_ms, sizeof(s_run_best_ms)), "save run best");
+    }
+    game_finish(g->run.elapsed_ms >= GAME_RUN_GOAL_MS);
+}
+
+static void run_tick(uint32_t now)
+{
+    game_state_t *g = &s_m.game;
+    uint32_t in_phase = now - g->phase_start_ms;
+    if (g->phase == GAME_PHASE_GO) {
+        uint32_t dt = now - s_run_last_ms;
+        s_run_last_ms = now;
+        uint32_t ev = run_game_update(&g->run, dt > RUN_MAX_DT_MS ? RUN_MAX_DT_MS : dt, (s_mask & BTN_BIT(BTN_OK)) != 0);
+        if (ev & RUN_EV_CRASH) {
+            g->phase = GAME_PHASE_SHOW;
+            g->phase_start_ms = now;
+            feedback(FB_CRASH);
+        } else if (ev & RUN_EV_GOAL) {
+            feedback(FB_RIGHT);
+        } else if (ev & RUN_EV_JUMP) {
+            feedback(FB_PLAY);
+        }
+    } else if (g->phase == GAME_PHASE_SHOW && in_phase >= GAME_RUN_CRASH_MS) {
+        run_finish();
+    } else if (g->phase == GAME_PHASE_END && in_phase >= GAME_END_SCREEN_MS) {
+        game_leave();
+    }
+}
+
 static void game_tick(uint32_t now)
 {
     game_state_t *g = &s_m.game;
@@ -481,6 +550,8 @@ static void game_tick(uint32_t now)
         } else if (g->phase == GAME_PHASE_END && in_phase >= GAME_END_SCREEN_MS) {
             game_leave();
         }
+    } else if (s_m.screen == SCR_GAME_RUN) {
+        run_tick(now);
     } else if (s_m.screen == SCR_GAME_REACT) {
         switch (g->phase) {
         case GAME_PHASE_WAIT:
@@ -707,7 +778,7 @@ static void on_key(uint8_t k, bool is_long)
         break;
     case SCR_GAME_SELECT:
         if (k == BTN_LEFT || k == BTN_RIGHT) {
-            s_m.sub_index ^= 1;
+            s_m.sub_index = wrap(s_m.sub_index + (k == BTN_LEFT ? -1 : 1), GAME_COUNT);
             feedback(FB_CURSOR);
         } else if (k == BTN_OK) {
             pet_lock();
@@ -715,8 +786,10 @@ static void on_key(uint8_t k, bool is_long)
             pet_unlock();
             if (r != PET_OK) {
                 report_result(r);
-            } else if (s_m.sub_index == 0) {
+            } else if (s_m.sub_index == GAME_GUESS) {
                 guess_start();
+            } else if (s_m.sub_index == GAME_RUN) {
+                run_start();
             } else {
                 react_start();
             }
@@ -738,6 +811,16 @@ static void on_key(uint8_t k, bool is_long)
         if (s_m.game.phase == GAME_PHASE_END && k == BTN_OK) {
             game_leave();
         } else if (k == BTN_BACK && s_m.game.phase != GAME_PHASE_END) {
+            game_abort();
+        }
+        break;
+    case SCR_GAME_RUN:
+        if (s_m.game.phase == GAME_PHASE_END) {
+            /* 撞到時可能還按著跳躍鍵，剛結束的放開不算 */
+            if (k == BTN_OK && app_now_ms() - s_m.game.phase_start_ms >= GAME_RUN_END_GUARD_MS) {
+                game_leave();
+            }
+        } else if (k == BTN_BACK && s_m.game.phase != GAME_PHASE_SHOW) {
             game_abort();
         }
         break;
@@ -824,6 +907,8 @@ static void handle_button(const app_event_t *ev)
         }
         if (!(s_suppress & bit) && idx == BTN_OK && s_m.screen == SCR_GAME_REACT) {
             react_press(ev->stamp_us);
+        } else if (!(s_suppress & bit) && idx == BTN_OK && s_m.screen == SCR_GAME_RUN) {
+            run_press();
         }
         return;
     }
@@ -1348,7 +1433,8 @@ static void ui_tick(void)
     if (s_m.screen == SCR_BOOT && (int32_t)(now - s_boot_until_ms) >= 0) {
         go(SCR_HOME);
     }
-    if (s_m.screen != SCR_HOME && s_m.screen != SCR_BOOT && s_m.screen != SCR_GAME_REACT && now - s_last_input_ms >= UI_MENU_TIMEOUT_MS) {
+    if (s_m.screen != SCR_HOME && s_m.screen != SCR_BOOT && s_m.screen != SCR_GAME_REACT &&
+        !(s_m.screen == SCR_GAME_RUN && s_m.game.phase != GAME_PHASE_ASK) && now - s_last_input_ms >= UI_MENU_TIMEOUT_MS) {
         if (s_m.screen == SCR_SETTINGS || s_m.screen == SCR_CONFIRM_RESET) {
             settings_leave(SCR_HOME);
         } else {
@@ -1370,10 +1456,17 @@ static void ui_tick(void)
     update_lowpower(app_now_ms());
 }
 
+/* 跑酷進行中提高更新率讓捲動順暢，其他畫面維持 UI_FPS */
+static TickType_t frame_ticks(void)
+{
+    uint32_t fps = (s_m.screen == SCR_GAME_RUN && s_m.game.phase == GAME_PHASE_GO) ? GAME_RUN_FPS : UI_FPS;
+    TickType_t t = pdMS_TO_TICKS(1000 / fps);
+    return t ? t : 1;
+}
+
 static void ui_task(void *arg)
 {
     (void)arg;
-    const TickType_t frame = pdMS_TO_TICKS(1000 / UI_FPS) ? pdMS_TO_TICKS(1000 / UI_FPS) : 1;
     TickType_t next = xTaskGetTickCount();
     xEventGroupSetBits(g_app_events, EVT_READY_UI);
     for (;;) {
@@ -1388,6 +1481,7 @@ static void ui_task(void *arg)
             now = xTaskGetTickCount();
             remain = (int32_t)(next - now);
         }
+        TickType_t frame = frame_ticks();
         if (remain < -(int32_t)frame) {
             next = now + frame;
         } else {
@@ -1413,6 +1507,9 @@ esp_err_t ui_task_start(bool display_ok, const boot_report_t *boot)
     s_boot_until_ms = now + UI_BOOT_SCREEN_MS;
     s_last_input_ms = now;
     pet_snapshot(&s_m.pet);
+    if (save_read_blob(RUN_BEST_KEY, RUN_BEST_VERSION, &s_run_best_ms, sizeof(s_run_best_ms)) != ESP_OK) {
+        s_run_best_ms = 0;
+    }
     if (display_ok) {
         api_ok(ssd1306_set_contrast(OLED_CONTRAST_DAY), "ssd1306_set_contrast");
     }

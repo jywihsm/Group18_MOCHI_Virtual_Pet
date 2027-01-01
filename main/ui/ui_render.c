@@ -557,9 +557,12 @@ static void draw_menu(const ui_model_t *m)
 
 static void draw_choice_list(const char *title, const char *const *items, const sprite_t *const *icons, int n, int sel, const char *hint)
 {
-    draw_title(title, NULL);
-    for (int i = 0; i < n; i++) {
-        int y = 14 + i * 18;
+    char pos[8];
+    snprintf(pos, sizeof(pos), "%u/%u", (unsigned)(uint8_t)(sel + 1), (unsigned)(uint8_t)n);
+    draw_title(title, n > 2 ? pos : NULL);
+    int first = sel > 1 ? sel - 1 : 0; /* 一頁兩項，超過就捲動 */
+    for (int i = first; i < n && i < first + 2; i++) {
+        int y = 14 + (i - first) * 18;
         if (i == sel) {
             gfx_fill_rect(SAFE_L, y - 2, SAFE_W, 17, GFX_SET);
         }
@@ -583,9 +586,9 @@ static void draw_feed(const ui_model_t *m)
 
 static void draw_game_select(const ui_model_t *m)
 {
-    static const char *const items[] = { "Left or Right?", "Reaction time" };
-    const sprite_t *const icons[] = { &SPR_ARROW_RIGHT, &SPR_ICON_ALERT };
-    draw_choice_list("GAME", items, icons, 2, m->sub_index, "ENERGY -8 per game");
+    static const char *const items[] = { "Left or Right?", "Reaction time", "MOCHI Run" };
+    const sprite_t *const icons[] = { &SPR_ARROW_RIGHT, &SPR_ICON_ALERT, &SPR_RUN_STONE };
+    draw_choice_list("GAME", items, icons, GAME_COUNT, m->sub_index, "ENERGY -8 per game");
 }
 
 static void mini_pet(const ui_model_t *m, int x, int y, const sprite_t *eyes, const sprite_t *mouth)
@@ -676,6 +679,99 @@ static void draw_game_react(const ui_model_t *m)
     }
     default:
         gfx_text_center(30, "Get ready", 1, GFX_SET);
+        break;
+    }
+}
+
+static const sprite_t *runner_sprite(const pet_t *p, int f)
+{
+    static const sprite_t *const baby[] = { &SPR_RUN_BABY0, &SPR_RUN_BABY1 };
+    static const sprite_t *const sunny[] = { &SPR_RUN_SUNNY0, &SPR_RUN_SUNNY1 };
+    static const sprite_t *const grumpy[] = { &SPR_RUN_GRUMPY0, &SPR_RUN_GRUMPY1 };
+    static const sprite_t *const elder[] = { &SPR_RUN_ELDER0, &SPR_RUN_ELDER1 };
+    if (p->stage == PET_STAGE_ELDER) {
+        return elder[f];
+    }
+    if (p->stage == PET_STAGE_BABY) {
+        return baby[f];
+    }
+    return p->form == PET_FORM_GRUMPY ? grumpy[f] : sunny[f];
+}
+
+/* 只畫在留白範圍內，障礙物會從右邊緣平順進場 */
+static void spr_safe(const sprite_t *s, int x, int y)
+{
+    int stride = (s->w + 7) / 8;
+    for (int j = 0; j < s->h; j++) {
+        for (int i = 0; i < s->w; i++) {
+            if (x + i >= SAFE_L && x + i < SAFE_R && (s->data[j * stride + (i >> 3)] & (0x80 >> (i & 7)))) {
+                gfx_pixel(x + i, y + j, GFX_SET);
+            }
+        }
+    }
+}
+
+static void draw_game_run(const ui_model_t *m)
+{
+    static const sprite_t *const obstacles[RUN_OBS_COUNT] = { &SPR_RUN_STONE, &SPR_RUN_POOP, &SPR_RUN_TALL };
+    const game_state_t *g = &m->game;
+    const run_game_t *r = &g->run;
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%lu.%lus", (unsigned long)(r->elapsed_ms / 1000), (unsigned long)(r->elapsed_ms / 100 % 10));
+    gfx_text(SAFE_L, SAFE_T, buf, 1, GFX_SET);
+    if (g->best_ms) {
+        snprintf(buf, sizeof(buf), "BEST %lu.%lu", (unsigned long)(g->best_ms / 1000), (unsigned long)(g->best_ms / 100 % 10));
+        gfx_text_right(SAFE_R, SAFE_T, buf, 1, GFX_SET);
+    }
+    int scroll = (int)r->distance % 6;
+    for (int x = SAFE_L - scroll; x < SAFE_R; x += 6) {
+        for (int i = 0; i < 4; i++) {
+            if (x + i >= SAFE_L && x + i < SAFE_R) {
+                gfx_pixel(x + i, FLOOR_Y, GFX_SET);
+            }
+        }
+    }
+    for (int i = 0; i < RUN_MAX_OBSTACLES; i++) {
+        const run_obstacle_t *o = &r->obs[i];
+        if (o->active && o->kind < RUN_OBS_COUNT) {
+            spr_safe(obstacles[o->kind], (int)o->x, FLOOR_Y - obstacles[o->kind]->h);
+        }
+    }
+    int f = r->in_air ? 0 : (int)(r->distance / 8.0f) % 2;
+    if (g->phase == GAME_PHASE_ASK) {
+        f = (m->now_ms / 200) % 2;
+    }
+    const sprite_t *body = runner_sprite(&m->pet, f);
+    int px = GAME_RUN_PET_X + ((g->phase == GAME_PHASE_SHOW && m->frame % 2) ? 1 : 0);
+    int py = FLOOR_Y - body->h - (int)(r->height + 0.5f);
+    spr(body, px, py);
+
+    switch (g->phase) {
+    case GAME_PHASE_ASK:
+        gfx_text_center(18, "Hold = jump higher", 1, GFX_SET);
+        gfx_text_center(BOTTOM_Y, "OK:jump  BACK:quit", 1, GFX_SET);
+        break;
+    case GAME_PHASE_GO:
+        if (r->elapsed_ms < GAME_RUN_GOAL_MS) {
+            gfx_rect(SAFE_L, BOTTOM_Y + 1, SAFE_W, 6, GFX_SET);
+            gfx_fill_rect(SAFE_L + 2, BOTTOM_Y + 3, (int)(r->elapsed_ms * (SAFE_W - 4) / GAME_RUN_GOAL_MS), 2, GFX_SET);
+        } else {
+            gfx_text_center(BOTTOM_Y, "GOAL! Keep going", 1, GFX_SET);
+        }
+        break;
+    case GAME_PHASE_SHOW: {
+        const sprite_t *star = ((m->now_ms / 150) % 2) ? &SPR_STAR1 : &SPR_STAR0;
+        spr(star, px + 18, py > 16 ? py - 3 : 13);
+        gfx_text_center(BOTTOM_Y, "Ouch!", 1, GFX_SET);
+        break;
+    }
+    default:
+        snprintf(buf, sizeof(buf), "%lu.%lus", (unsigned long)(r->elapsed_ms / 1000), (unsigned long)(r->elapsed_ms / 100 % 10));
+        gfx_text(44, 13, buf, 2, GFX_SET);
+        if (g->new_best) {
+            gfx_text(44, 30, "NEW BEST!", 1, GFX_SET);
+        }
+        gfx_text_center(BOTTOM_Y, g->won ? "You win! MOOD+" : "Try again...", 1, GFX_SET);
         break;
     }
 }
@@ -838,6 +934,9 @@ void ui_render(const ui_model_t *m)
         break;
     case SCR_GAME_REACT:
         draw_game_react(m);
+        break;
+    case SCR_GAME_RUN:
+        draw_game_run(m);
         break;
     case SCR_STATUS:
         draw_status(m);

@@ -30,6 +30,7 @@ typedef enum {
     FB_DANCE,
     FB_YAWN,
     FB_CARE_MISS,
+    FB_CRASH,
     FB_COUNT,
 } feedback_t;
 

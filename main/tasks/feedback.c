@@ -56,6 +56,7 @@ static const feedback_def_t DEFS[FB_COUNT] = {
     [FB_DANCE] = { -1, MUSIC_DANCE, NULL, 0 },
     [FB_YAWN] = { SFX_YAWN, -1, NULL, 0 },
     [FB_CARE_MISS] = { SFX_SAD, -1, VIB_HUNGRY, N(VIB_HUNGRY) },
+    [FB_CRASH] = { SFX_WRONG, -1, VIB_ANGRY, N(VIB_ANGRY) },
 };
 
 void feedback(feedback_t id)
