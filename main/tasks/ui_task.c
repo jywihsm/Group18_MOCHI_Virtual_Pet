@@ -55,6 +55,7 @@ static uint32_t s_last_input_ms;
 static bool s_bgm_on;
 static bool s_death_loop_on;
 static bool s_lp_active;
+static bool s_was_asleep;
 static uint32_t s_lp_window_until_ms;
 static uint32_t s_wake_swallow_until_ms;
 static volatile uint32_t s_lp_count;
@@ -1222,6 +1223,10 @@ static void handle_remote(const app_event_t *ev)
 
 static void handle_event(const app_event_t *ev)
 {
+    /* 摸頭、搖晃、翻轉也算操作（按鍵在 handle_button 裡更新） */
+    if (ev->type == EV_TOUCH || ev->type == EV_SHAKE || ev->type == EV_FLIP) {
+        s_last_input_ms = app_now_ms();
+    }
     switch (ev->type) {
     case EV_BUTTON:
         handle_button(ev);
@@ -1417,6 +1422,12 @@ static void lowpower_sleep(void)
 
 static void update_lowpower(uint32_t now)
 {
+    /* 睡著的那一刻重新計時，先看得到睡覺畫面才關螢幕 */
+    bool asleep = s_m.pet.asleep != 0;
+    if (asleep && !s_was_asleep) {
+        s_last_input_ms = now;
+    }
+    s_was_asleep = asleep;
     if (s_lp_active) {
         if (!lowpower_conditions()) {
             exit_lowpower("activity");
